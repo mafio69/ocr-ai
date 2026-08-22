@@ -64,7 +64,11 @@ jobs:
       - name: Check for trivial assertions
         run: bash scripts/check-trivial-asserts.sh tests
 
+      # Style check is dev-tooling (php-cs-fixer needs PHP >= 8.2 at runtime
+      # with latest deps); it runs on 8.2+. PHP 8.1 jobs still run the full
+      # test suite against the oldest supported runtime.
       - name: Check code style
+        if: matrix.php != '8.1'
         run: composer cs-check
 
       - name: Security audit
