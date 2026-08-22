@@ -15,8 +15,8 @@ For screenshots, photos of documents, memes - it works great. For mass scanning 
 
 - PHP 8.1+
 - Extensions: 'ext-json', 'ext-mbstring'
-- An OVH Cloud account with active AI Endpoints
-- OVH token ('OVH_AI_ENDPOINTS_ACCESS_TOKEN')
+- An account at an OpenAI-compatible provider: OVH AI Endpoints or Z.ai (or any other)
+- API token ('OCR_SECRET')
 
 ## Installation
 
@@ -24,11 +24,52 @@ For screenshots, photos of documents, memes - it works great. For mass scanning 
 Composer require mafio69/ovh-ocr
 ```
 
+## Configuration (.env)
+
+Three variables are enough:
+
+```env
+OCR_PROVIDER=ovh        # ovh | zai | custom
+OCR_ENDPOINT=https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions
+OCR_SECRET=your-api-token
+```
+
+Presets:
+
+| Provider | OCR_ENDPOINT | Models |
+|----------|--------------|--------|
+| `ovh` | `https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions` | built-in `DEFAULT_MODEL_MAP` (Qwen/Mistral) |
+| `zai` | `https://api.z.ai/api/paas/v4/chat/completions` | set all tiers to a **vision** model, e.g. `glm-4.5v` |
+| `custom` | any OpenAI-compatible chat/completions URL | pass your own `modelMap` |
+
+Optional model overrides (otherwise provider defaults apply):
+
+```env
+OCR_MODEL_PRIORITY=medium,premium,lite
+OCR_MODEL_LITE=...
+OCR_MODEL_MEDIUM=...
+OCR_MODEL_PREMIUM=...
+```
+
+For Z.ai the model MUST be multimodal (vision), e.g.:
+
+```env
+OCR_PROVIDER=zai
+OCR_ENDPOINT=https://api.z.ai/api/paas/v4/chat/completions
+OCR_SECRET=your-zai-api-key
+OCR_MODEL_PREMIUM=glm-4.5v
+OCR_MODEL_MEDIUM=glm-4.5v
+OCR_MODEL_LITE=glm-4.5v
+```
+
+Legacy variable names (`OVH_AI_ENDPOINTS_ACCESS_TOKEN`, `OVH_AI_ENDPOINT`, `OVH_MODEL_*`)
+still work as fallbacks — old deployments keep running unchanged.
+
 ## Quick Start
 
 '''bash
 cp vendor/mafio69/ovh-ocr/.env.example .env
-# fill OVH_AI_ENDPOINTS_ACCESS_TOKEN with your token
+# fill OCR_SECRET with your token
 ```
 
 ```php
@@ -43,7 +84,8 @@ $logger = new Logger(__DIR__ . '/storage/logs/ocr.log', true);
 // modelMap/modelPriority are optional - omit them for the built-in defaults
 // (OcrClient::DEFAULT_MODEL_MAP), pass your own only if you want different models.
 $client = new OcrClient(
-    apiKey: $_ENV['OVH_AI_ENDPOINTS_ACCESS_TOKEN'],
+    apiKey: $_ENV['OCR_SECRET'],
+    apiEndpoint: $_ENV['OCR_ENDPOINT'],   // omit for the OVH default
     Logger: $logger,
     translator: $translator,
 );
