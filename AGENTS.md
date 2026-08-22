@@ -1,56 +1,73 @@
 # AGENTS.md
 
-## Purpose
+Authoritative instructions for AI coding assistants working in this repository.
+Keep this file short, specific, and current. If it conflicts with a casual chat
+request, this file wins.
 
-OVH OCR — a PHP library for extracting text from images via visual LLMs (OVH AI Endpoints,
-optional Google Vision fallback). See `CLAUDE.md` for architecture.
+## Working principles
 
-## Rules
+- Prefer the simplest solution that fully solves the task. No speculative code.
+- Follow SOLID, KISS and DRY pragmatically — abstract on the second real need, not "for the future".
+- Keep controllers thin: accept a request, return a response. Business logic lives in services.
+- One responsibility per class and per method. If the description needs an "and", split it.
+- Make small, reviewable, surgical changes. Touch only what the task requires; do not refactor untouched code.
+- Fix root causes, not symptoms. No workarounds layered on workarounds.
+- Match the existing style of the file you are editing.
 
-- Prefer simple, practical solutions.
-- Keep changes small and reviewable; do exactly what the task says.
-- No new dependencies, no unrequested "improvements".
-- Follow SOLID, KISS, DRY.
+## Quality gates (PHP)
 
-## Quality gates
+Before declaring a change done, it must pass:
 
 ```bash
 composer install
-composer test
+vendor/bin/phpunit
+vendor/bin/phpstan analyse
+vendor/bin/php-cs-fixer fix --dry-run --diff
 ```
 
-## DO NOT MAKE CHANGES WITHOUT EXPLICIT PERMISSION
-## DO NOT READ, ACCESS, OR EXPOSE SECRETS. DO NOT ASK TO EDIT .ENV* FILES. DO NOT OPEN THEM. DO NOT PRINT THEM. ALWAYS REFER TO THE VARIABLE NAME OR TOKEN NAME, NEVER TO THE SECRET VALUE, TOKEN VALUE, OR PASSWORD. USE DUMMY SECRETS FOR TESTS.
-## DO NOT MODIFY ANYTHING INSIDE vendor/
-## DO NOT READ ANYTHING OUTSIDE THIS REPO (e.g. paths resolved from .env indirection like GOOGLE_APPLICATION_CREDENTIALS) WITHOUT EXPLICIT PERMISSION.
+If the repo uses Docker, run these inside the `app` container.
+If autoload breaks, verify namespace mapping and run `composer dump-autoload` first.
+(For non-PHP repos, apply the equivalent lint/test/static-analysis gates.)
+
+## Change policy
+
+- Do not add dependencies unless the task truly needs them.
+- Do not weaken, skip, or delete checks just to make tests or CI pass.
+- Do not commit dead code; mention it instead of silently deleting unrelated code.
+- Tests must be honest: no fake/stub methods pretending to work, no trivial asserts
+  (`assertTrue(true)`), no assertions weakened to pass. Use dummy secrets in tests.
+
+## Secrets — hard rules
+
+- DO NOT read, open, print, or expose secrets.
+- DO NOT ask to edit `.env*` files. DO NOT open or print them.
+- Always refer to a variable/token by NAME, never by its value.
+- Use dummy/placeholder secrets in tests and examples.
+- Real production secrets should not live on any machine running a coding agent.
+
+## Do not touch
+
+- DO NOT modify anything inside `vendor/` or `node_modules/`.
+- DO NOT make changes without explicit permission when the task is ambiguous — ask first.
+
+## Scratch / task files
+
+- `.local/` is the only place for AI scratch, notes, and task files.
+- `.local/` must never reach git (it is git-ignored).
+- Never put real secrets in `.local/` — `.local/secret/` is denied even to the agent.
 
 ## Technical enforcement (this file alone is not enough)
 
-This file is advice to the model, not a technical guarantee. The repo was simplified back to a
-plain PHP library (2026-07-24) — the earlier multi-container hardening layer (`docker-compose.yml`,
-Postgres, the Squid egress-proxy network isolation) is gone. `.devcontainer/` is now just a single
-Dockerfile-based PhpStorm devcontainer (`.devcontainer/Dockerfile`), with no network isolation of
-its own. What still applies:
+This file is guidance to the model, not a technical guarantee — it can be ignored.
+The real barrier is `opencode.json` in this repo:
 
-1. **No real secret ever lives inside this repo tree.** Keep the real `.env` outside the repo
-   (e.g. `~/.config/ocr-ai/.env` on the host) and copy only `.env.example` (placeholders) here.
-   This is the actual barrier — everything below is defense-in-depth on top of it, not a
-   substitute for it.
-2. `opencode.json` in this repo: `permission.task = deny` (subagents disabled — a known bug
-   lets them bypass `deny` on `read`/`grep`), `permission.external_directory = deny` (this is
-   exactly what would have blocked the incident where `GOOGLE_APPLICATION_CREDENTIALS` in
-   `.env` resolved to `/opt/vision/vision-login.json`, outside this repo), and
-   `read`/`edit`/`glob`/`grep` deny anything dot-prefixed except `.local/`, `.github/`,
-   `.opencode/`. `.local/` (already gitignored here) is the only place for AI scratch/task
-   files.
-3. `.claude/settings.json` has the equivalent `permissions.deny` for Claude Code
-   specifically (`Read`/`Edit` on `.env*`/`secrets/**`, plus a few Bash patterns). Same caveat
-   as `opencode.json`: covers Claude's own tools and a handful of recognized Bash commands, not
-   arbitrary subprocesses (`php -r "readfile(...)"` etc.) — that gap is exactly why layer 1
-   (no real secret present) is the one that actually matters.
+- `permission.task = deny` — subagents disabled (a known bug can let them bypass `deny`).
+- `permission.external_directory = deny` — the agent cannot read outside this repo.
+- `permission.bash = ask`, `permission.webfetch = ask` — no silent shell or network.
+- `read`/`edit`/`glob`/`grep` deny everything dot-prefixed except `.github/`,
+  `.opencode/`, `.local/` (and a few config dotfiles), plus deny secrets, keys,
+  `vendor/` and `node_modules/`.
 
-Note: even with all of the above, `bash` running an unrecognized command (or any script reading
-the file behind an env-var indirection like `$VISION_LOGIN`) is a permission channel none of
-these configs fully cover — the real Google Vision key must not sit on any machine running a
-coding agent regardless. Use a low-privilege, quota-capped, budget-capped dev-only service
-account for local testing instead.
+Note: `bash` is a separate channel. Once a `bash` command is approved it can read any
+file (e.g. `cat .env`), regardless of the `read` denies above — so keep `bash = ask`
+and do not approve commands that read secrets.
